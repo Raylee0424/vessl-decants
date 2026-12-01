@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="Vessl Decants. Wear it before you buy the bottle.">
+  <defs>
+    <linearGradient id="gold"><stop stop-color="#a8793a"/><stop offset=".35" stop-color="#f3d9a0"/><stop offset=".6" stop-color="#c08d45"/><stop offset="1" stop-color="#8a5f28"/></linearGradient>
+    <linearGradient id="silver"><stop stop-color="#7d858c"/><stop offset=".35" stop-color="#f4f6f8"/><stop offset=".6" stop-color="#9aa2a9"/><stop offset="1" stop-color="#697178"/></linearGradient>
+  </defs>
+  <rect width="1200" height="360" rx="16" fill="#D3D5DA"/>
+  <g font-family="Figtree, Helvetica, Arial, sans-serif" fill="#20262B">
+    <text x="72" y="170" font-size="84" font-weight="700" letter-spacing="-3">Vessl Decants</text>
+    <text x="76" y="226" font-size="32" fill="#59636C">Wear it before you buy the bottle.</text>
+    <rect x="76" y="262" width="96" height="6" fill="#2F5D3A"/>
+  </g>
+  <path d="M800 322q60-18 150-12t180-4q40 2 50 16l8 38H780z" fill="#F3F5F7"/>
+  <g stroke="#fff" stroke-width="3">
+    <rect x="880" y="136" width="84" height="182" rx="6" fill="#F3F5F7" fill-opacity=".55"/>
+    <rect x="1030" y="136" width="84" height="182" rx="6" fill="#F3F5F7" fill-opacity=".55"/>
+  </g>
+  <rect x="888" y="190" width="68" height="120" fill="#D8C27A" opacity=".65"/>
+  <rect x="1038" y="190" width="68" height="120" fill="#8E1F2B" opacity=".55"/>
+  <rect x="892" y="76" width="60" height="58" fill="url(#gold)"/><rect x="904" y="40" width="36" height="36" fill="url(#gold)"/><circle cx="932" cy="54" r="4" fill="#59636C"/>
+  <rect x="1036" y="36" width="72" height="98" rx="2" fill="url(#silver)"/>
+</svg>
