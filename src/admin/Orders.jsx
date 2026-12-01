@@ -108,6 +108,12 @@ export default function Orders() {
                   </li>
                 ))}
               </ul>
+              {o.discount > 0 && (
+                <>
+                  <p className="mt-3 text-right text-sm">Subtotal {php(o.subtotal)}</p>
+                  <p className="text-right text-sm">Third one half price, <span className="sr-only">minus </span>-{php(o.discount)}</p>
+                </>
+              )}
               <p className="mt-3 text-right font-display text-lg">Total {php(o.total)}</p>
               <p className="text-right text-sm text-slate">Shipping is quoted separately.</p>
             </li>

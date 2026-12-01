@@ -143,6 +143,7 @@ function Details({ f }) {
               </p>
             )}
           </div>
+          <p className="mt-3 text-sm text-slate">Buy two decants of one size, get a third half price. Any mix of fragrances{size === COLOR_SIZE ? ' and bottle colors' : ''}.</p>
           <p className="mt-6 border-t border-line pt-5 leading-relaxed text-slate">You do not pay here. Choose delivery or meetup at checkout, then the seller confirms payment and shipping.</p>
           {f.description && <p className="mt-6 max-w-prose whitespace-pre-line leading-relaxed">{f.description}</p>}
         </div>

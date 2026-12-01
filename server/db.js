@@ -94,6 +94,10 @@ const MIGRATIONS = [
   ALTER TABLE order_items_v3 RENAME TO order_items;
   CREATE INDEX order_items_order ON order_items (order_id);
   `,
+  // v4: buy two, get the third half price. total is after the discount; item prices stay undiscounted. Old orders get 0.
+  `
+  ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0 CHECK (discount >= 0);
+  `,
 ]
 
 export function openDb(dataDir) {

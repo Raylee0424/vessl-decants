@@ -107,7 +107,7 @@ test('a version 1 database upgrades and keeps its rows', () => {
   try {
     openDb(dir).close()
     const old = new DatabaseSync(path.join(dir, 'vessl.db'))
-    old.exec('ALTER TABLE fragrances DROP COLUMN profile; PRAGMA user_version = 1')
+    old.exec('ALTER TABLE fragrances DROP COLUMN profile; ALTER TABLE orders DROP COLUMN discount; PRAGMA user_version = 1')
     old.exec("INSERT INTO fragrances (slug, brand, name, created_at, updated_at) VALUES ('a', 'A', 'B', 'x', 'x')")
     old.close()
     const db = openDb(dir)

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import express from 'express'
 import { BOTTLE_COLORS, COLOR_SIZE, MAX_QTY, ORDER_STATUSES, SIZES } from '../shared/constants.js'
+import { promo } from '../shared/promo.js'
 import { tx } from './db.js'
 import { HttpError, bodyObject, clean, fieldErrors, isPlainObject, parseId } from './http.js'
 
@@ -82,12 +83,12 @@ export function publicOrderRouter(db) {
     const o = parseOrder(bodyObject(req))
     const hash = hashOf(o)
     const result = tx(db, () => {
-      const existing = db.prepare('SELECT reference, total, payload_hash FROM orders WHERE idem_key = ?').get(o.key)
+      const existing = db.prepare('SELECT reference, total, discount, payload_hash FROM orders WHERE idem_key = ?').get(o.key)
       if (existing) {
         if (existing.payload_hash !== hash) {
           throw new HttpError(409, 'This order key was already used for a different order. Start a new order.')
         }
-        return { status: 200, reference: existing.reference, total: existing.total }
+        return { status: 200, reference: existing.reference, total: existing.total, subtotal: existing.total + existing.discount, discount: existing.discount }
       }
       const get = db.prepare('SELECT * FROM fragrances WHERE id = ?')
       const unavailable = []
@@ -101,16 +102,16 @@ export function publicOrderRouter(db) {
       if (unavailable.length) {
         throw new HttpError(409, 'Some items are no longer available.', { unavailable })
       }
-      const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0)
+      const { subtotal, discount, total } = promo(lines)
       let reference
       let orderId
       for (let attempt = 0; ; attempt++) {
         reference = newReference()
         try {
           const info = db
-            .prepare(`INSERT INTO orders (reference, idem_key, payload_hash, name, mobile, email, method, address, meetup_place, note, total, created_at)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-            .run(reference, o.key, hash, o.name, o.mobile, o.email, o.method, o.address, o.meetupPlace, o.note, total, new Date().toISOString())
+            .prepare(`INSERT INTO orders (reference, idem_key, payload_hash, name, mobile, email, method, address, meetup_place, note, total, discount, created_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .run(reference, o.key, hash, o.name, o.mobile, o.email, o.method, o.address, o.meetupPlace, o.note, total, discount, new Date().toISOString())
           orderId = Number(info.lastInsertRowid)
           break
         } catch (err) {
@@ -120,9 +121,9 @@ export function publicOrderRouter(db) {
       }
       const ins = db.prepare('INSERT INTO order_items (order_id, fragrance_id, name, brand, size, cap, qty, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       for (const l of lines) ins.run(orderId, l.fragranceId, l.name, l.brand, l.size, l.cap, l.qty, l.price)
-      return { status: 201, reference, total }
+      return { status: 201, reference, total, subtotal, discount }
     })
-    res.status(result.status).json({ reference: result.reference, total: result.total })
+    res.status(result.status).json({ reference: result.reference, total: result.total, subtotal: result.subtotal, discount: result.discount })
   })
   return router
 }
@@ -140,6 +141,8 @@ function serializeOrder(row, items) {
     meetupPlace: row.meetup_place,
     note: row.note,
     total: row.total,
+    discount: row.discount,
+    subtotal: row.total + row.discount,
     createdAt: row.created_at,
     items: items.map((i) => ({ name: i.name, brand: i.brand, size: i.size, cap: i.cap ?? null, qty: i.qty, price: i.price })),
   }

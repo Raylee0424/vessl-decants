@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_QTY } from '../../shared/constants.js'
 import { api } from '../lib/api.js'
-import { CART_KEY, lineKey, parseCart, priceLine, readCart, writeCart } from './cart.js'
+import { CART_KEY, lineKey, parseCart, cartPromo, priceLine, readCart, writeCart } from './cart.js'
 
 const Store = createContext(null)
 export const useStore = () => useContext(Store)
@@ -59,10 +59,11 @@ export function StoreProvider({ children }) {
 
   // Lines are only priced or flagged once the catalog has really loaded.
   const priced = catalog.data ? lines.map((l) => priceLine(l, fragrances)) : []
+  const offer = cartPromo(priced, fragrances)
   const cart = {
-    lines, priced, setQty, remove, clear, add,
+    lines, priced, setQty, remove, clear, add, offer,
     count: lines.reduce((n, l) => n + l.qty, 0),
-    total: priced.reduce((sum, l) => sum + (l.problem ? 0 : l.price * l.qty), 0),
+    total: offer.total,
     blocked: priced.some((l) => l.problem),
   }
 

@@ -1,3 +1,4 @@
+import { promo, promoHints } from '../../shared/promo.js'
 import { BOTTLE_COLORS, COLOR_SIZE, MAX_QTY, SIZES } from '../../shared/constants.js'
 
 export const CART_KEY = 'vessl-cart'
@@ -48,4 +49,17 @@ export function newKey() {
   b[8] = (b[8] & 0x3f) | 0x80
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
+// Offer figures for priced lines. Unavailable lines do not count.
+// A hint may only say the new decant is half price when every price at that size is the same.
+export function cartPromo(priced, fragrances) {
+  const counted = priced.filter((l) => !l.problem)
+  const result = promo(counted.map((l) => ({ size: l.size, price: l.price, qty: l.qty })))
+  const samePrice = (size) => {
+    const prices = new Set(counted.filter((l) => l.size === size).map((l) => l.price))
+    for (const f of fragrances) if (f.inStock && f.prices?.[size] != null) prices.add(f.prices[size])
+    return prices.size <= 1
+  }
+  return { ...result, hints: promoHints(result, samePrice) }
 }

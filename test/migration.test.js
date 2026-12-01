@@ -13,7 +13,7 @@ test('CAPS is gone and the color rule is exported', () => {
   assert.equal(constants.COLOR_SIZE, 10)
 })
 
-test('a version 2 database with orders upgrades to version 3 and keeps everything', () => {
+test('a version 2 database with orders upgrades to version 4 and keeps everything', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vessl-mig3-'))
   try {
     openDb(dir).close()
@@ -34,6 +34,7 @@ test('a version 2 database with orders upgrades to version 3 and keeps everythin
         price INTEGER NOT NULL CHECK (price BETWEEN 1 AND 1000000)
       );
       CREATE INDEX order_items_order ON order_items (order_id);
+      ALTER TABLE orders DROP COLUMN discount;
       PRAGMA user_version = 2;
     `)
     old.exec("INSERT INTO fragrances (slug, brand, name, created_at, updated_at) VALUES ('a', 'A', 'B', 'x', 'x')")
@@ -51,7 +52,7 @@ test('a version 2 database with orders upgrades to version 3 and keeps everythin
     old.close()
 
     const db = openDb(dir)
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4)
     assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1)
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
@@ -76,5 +77,23 @@ test('a version 2 database with orders upgrades to version 3 and keeps everythin
     assert.equal(db.prepare('SELECT count(*) AS n FROM order_items WHERE order_id = ?').get(o2).n, 0)
     db.close()
     openDb(dir).close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('a version 3 database with an order upgrades to version 4 with discount 0', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vessl-mig4-'))
+  try {
+    openDb(dir).close()
+    const old = new DatabaseSync(path.join(dir, 'vessl.db'))
+    old.exec('ALTER TABLE orders DROP COLUMN discount; PRAGMA user_version = 3;')
+    old.exec(`INSERT INTO orders (reference, idem_key, payload_hash, name, mobile, method, total, created_at)
+      VALUES ('VD-OLD', 'k', 'h', 'Ana', '1234567', 'meetup', 700, 'x')`)
+    old.close()
+    const db = openDb(dir)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4)
+    const o = db.prepare('SELECT * FROM orders').get()
+    assert.equal(o.reference, 'VD-OLD'); assert.equal(o.total, 700); assert.equal(o.discount, 0)
+    assert.throws(() => db.prepare('UPDATE orders SET discount = -1').run(), /CHECK/)
+    db.close()
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

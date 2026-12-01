@@ -3,9 +3,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { api } from '../lib/api.js'
 import { php } from '../lib/format.js'
-import { newKey } from './cart.js'
+import { cartPromo, newKey } from './cart.js'
 import { useStore } from './StoreContext.jsx'
-import { CartLine, ICON, LoadError, useTitle } from './ui.jsx'
+import { CartLine, ICON, LoadError, PromoHints, PromoRows, useTitle } from './ui.jsx'
 
 const EMPTY = { name: '', mobile: '', email: '', method: 'delivery', address: '', meetupPlace: '', note: '' }
 const FIELDS = ['name', 'mobile', 'email', 'method', 'address', 'meetupPlace', 'note']
@@ -63,6 +63,12 @@ function Done({ order }) {
       <h1 ref={heading} tabIndex={-1} className="page-title">Order request sent</h1>
       <dl className="mt-8 grid max-w-md gap-4">
         <div><dt className="text-slate">Reference</dt><dd className="font-display text-3xl">{order.reference}</dd></div>
+        {order.discount > 0 && (
+          <>
+            <div><dt className="text-slate">Subtotal</dt><dd className="text-xl tabular-nums">{php(order.subtotal)}</dd></div>
+            <div><dt className="text-slate">Third one half price</dt><dd className="text-xl tabular-nums"><span className="sr-only">Minus </span>-{php(order.discount)}</dd></div>
+          </>
+        )}
         <div><dt className="text-slate">Total before shipping</dt><dd className="text-3xl font-semibold tabular-nums">{php(order.total)}</dd></div>
       </dl>
       <p className="mt-8 max-w-prose text-lg">The seller will contact you to confirm payment and shipping. Keep your reference until then.</p>
@@ -99,7 +105,7 @@ function OrderForm({ onDone }) {
     !l.problem && rejected.includes(`${l.id}-${l.size}`) ? { ...l, problem: 'No longer available' } : l
   )
   const blocked = lines.some((l) => l.problem)
-  const total = lines.reduce((sum, l) => sum + (l.problem ? 0 : l.price * l.qty), 0)
+  const offer = cartPromo(lines, catalog.data?.fragrances || [])
   const stale = Boolean(catalog.error) || catalog.loading
 
   const set = (e) => {
@@ -224,10 +230,14 @@ function OrderForm({ onDone }) {
             <fieldset disabled={sending} className="min-w-0">
               <ul className="mt-2 divide-y divide-line">{lines.map((l) => <CartLine key={l.key} line={l} cart={cart} />)}</ul>
             </fieldset>
-            <p className="flex items-baseline justify-between gap-4 border-t border-line pt-5">
-              <span>Total before shipping</span>
-              <span className="text-2xl font-semibold tabular-nums">{php(total)}</span>
-            </p>
+            <div className="border-t border-line pt-5">
+              <PromoRows offer={offer} />
+              <p className="mt-2 flex items-baseline justify-between gap-4">
+                <span>Total before shipping</span>
+                <span className="text-2xl font-semibold tabular-nums">{php(offer.total)}</span>
+              </p>
+              <PromoHints offer={offer} />
+            </div>
           </section>
         </div>
       )}

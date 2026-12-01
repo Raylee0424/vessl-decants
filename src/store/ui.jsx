@@ -31,6 +31,28 @@ export function Bottle({ color, alt = '', ...props }) {
   return <img src={`/bottles/${color}.webp`} width="280" height="900" alt={alt} draggable="false" {...props} />
 }
 
+// Subtotal and discount rows show only when the offer applies. Callers add the total row.
+export function PromoRows({ offer }) {
+  if (offer.discount <= 0) return null
+  return (
+    <>
+      <p className="flex items-baseline justify-between gap-4 text-sm">
+        <span>Subtotal</span>
+        <span className="tabular-nums">{php(offer.subtotal)}</span>
+      </p>
+      <p className="mt-1 flex items-baseline justify-between gap-4 text-sm">
+        <span>Third one half price</span>
+        <span className="tabular-nums"><span className="sr-only">Minus </span>-{php(offer.discount)}</span>
+      </p>
+    </>
+  )
+}
+
+export function PromoHints({ offer, className = '' }) {
+  if (!offer.hints.length) return null
+  return <div className={`text-sm text-slate ${className}`}>{offer.hints.map((h) => <p key={h} className="mt-2">{h}</p>)}</div>
+}
+
 export function CartLine({ line, cart }) {
   const { key, fragrance: f, size, cap, qty, price, problem } = line
   const name = f ? `${f.brand} ${f.name}` : 'Unlisted fragrance'

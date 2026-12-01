@@ -547,7 +547,7 @@ describe('orders', () => {
     body.total = 1
     const r = await t.req('POST', '/api/orders', { json: body, cookie: '' })
     assert.equal(r.status, 201)
-    assert.deepEqual(Object.keys(r.data).sort(), ['reference', 'total'])
+    assert.deepEqual(Object.keys(r.data).sort(), ['discount', 'reference', 'subtotal', 'total'])
     assert.equal(r.data.total, 300 * 2 + 2000)
     assert.ok(!r.text.includes('Ana') && !r.text.includes('0917') && !r.text.includes('example.com'))
     const list = await t.req('GET', '/api/admin/orders')
@@ -602,7 +602,8 @@ describe('orders', () => {
   test('duplicate lines merge', async () => {
     const r = await order([line(f, 2, null, 1), line(f, 2, null, 2), { fragranceId: f.id, size: 2, qty: 1 }])
     assert.equal(r.status, 201)
-    assert.equal(r.data.total, 1200)
+    assert.equal(r.data.subtotal, 1200)
+    assert.equal(r.data.total, 1050)
     const merged = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === r.data.reference)
     assert.deepEqual(merged.items.map((i) => [i.size, i.cap, i.qty]), [[2, null, 4]])
     // Different colors of 10 ml stay separate lines, the same color merges.
@@ -654,6 +655,41 @@ describe('orders', () => {
     assert.equal((await order([line(x)])).status, 409)
     await t.req('PATCH', `/api/admin/fragrances/${x.id}`, { json: { inStock: true } })
     assert.equal((await order([line(x)])).status, 201)
+  })
+
+  test('promo: server discounts from database prices, stores it, ignores client prices, retry returns stored values', async () => {
+    const body = orderBody([line(f, 2, null, 2), line(g, 2, null, 1)])
+    body.items[0].price = 1; body.items[1].price = 1; body.discount = 9999; body.total = 1
+    const r = await t.req('POST', '/api/orders', { json: body, cookie: '' })
+    assert.equal(r.status, 201)
+    // 500, 300, 300: third is 300 -> 150 off
+    assert.deepEqual({ ...r.data, reference: 0 }, { reference: 0, subtotal: 1100, discount: 150, total: 950 })
+    const o = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === r.data.reference)
+    assert.equal(o.discount, 150); assert.equal(o.subtotal, 1100); assert.equal(o.total, 950)
+    assert.deepEqual(o.items.map((i) => i.price), [300, 500])
+    assert.equal(t.db.prepare('SELECT discount FROM orders WHERE reference = ?').get(r.data.reference).discount, 150)
+    // Prices change, retry still returns what was stored.
+    await t.req('PATCH', `/api/admin/fragrances/${g.id}`, { json: { prices: { 2: 900, 5: 1100, 10: 2000 } } })
+    const again = await t.req('POST', '/api/orders', { json: body, cookie: '' })
+    assert.equal(again.status, 200)
+    assert.deepEqual(again.data, r.data)
+    await t.req('PATCH', `/api/admin/fragrances/${g.id}`, { json: { prices: { 2: 500, 5: 1100, 10: 2000 } } })
+    // Sizes do not mix, and under three units nothing is discounted.
+    const mix = await order([line(f, 2, null, 2), line(g, 5, null, 1)])
+    assert.equal(mix.data.discount, 0); assert.equal(mix.data.total, mix.data.subtotal)
+    // Any mix of bottle colors at 10 ml.
+    const col = await order([line(g, 10, 'gold', 1), line(g, 10, 'black', 1), line(g, 10, 'silver', 1)])
+    assert.equal(col.data.discount, 1000); assert.equal(col.data.total, 5000)
+  })
+
+  test('promo: an unavailable item is refused and nothing is stored', async () => {
+    const x = await makeFragrance(t, { brand: 'Gone', name: 'Soon', prices: { 2: 100 } })
+    await t.req('PATCH', `/api/admin/fragrances/${x.id}`, { json: { inStock: false } })
+    const before = t.db.prepare('SELECT count(*) AS n FROM orders').get().n
+    const r = await order([line(f, 2, null, 2), line(x, 2, null, 1)])
+    assert.equal(r.status, 409)
+    assert.ok(r.data.unavailable.length)
+    assert.equal(t.db.prepare('SELECT count(*) AS n FROM orders').get().n, before)
   })
 
   test('idempotency key: same payload returns the same order, different payload conflicts', async () => {
@@ -729,7 +765,9 @@ describe('orders', () => {
     assert.equal((await t.req('DELETE', `/api/admin/fragrances/${z.id}`)).status, 200)
     const o = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === r.data.reference)
     assert.deepEqual(o.items, [{ name: 'Later', brand: 'Gone', size: 2, cap: null, qty: 3, price: 123 }])
-    assert.equal(o.total, 369)
+    assert.equal(o.subtotal, 369)
+    assert.equal(o.discount, 61)
+    assert.equal(o.total, 308)
     assert.equal((await order([line(z)])).status, 409)
   })
 })

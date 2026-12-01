@@ -16,7 +16,7 @@ function Announcement() {
   return (
     <div className="on-dark bg-ink text-sm text-champagne">
       <div className="wrap flex min-h-11 items-center justify-between gap-4">
-        <p>Order by request. No payment on this site.</p>
+        <p>Order by request. No payment on this site. Buy two decants of one size, get a third half price.</p>
         {hasHelp && <Link to="/help" className="inline-flex min-h-11 items-center px-2 -mr-2 underline-offset-4 hover:underline">Help</Link>}
       </div>
     </div>
