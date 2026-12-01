@@ -3,18 +3,27 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { CONCENTRATIONS, FAMILIES, SEASONS, SIZES } from '../../shared/constants.js';
 import { parseFragranticaUrl } from '../../shared/fragrantica.js';
+import CardScanner from './CardScanner.jsx';
+import ProfileFields, { blankProfile, profileFromForm, profileToForm } from './ProfileFields.jsx';
 import { GuardedLink, useAdmin, useDirty } from './ctx.jsx';
 import { ErrorBox, Field, Loading, btnDanger, btnPrimary, btnSecondary, inputCls } from './ui.jsx';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 
+// Images dragged or copied from another page can carry text and HTML beside the image itself.
+const imageIn = (transfer) => {
+  const files = Array.from(transfer?.files || []);
+  return files.find((f) => f.type.startsWith('image/')) || files[0];
+};
+const carriesContent = (transfer) => ['Files', 'text/uri-list'].some((t) => transfer?.types?.includes(t));
+
 const split = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const join = (a) => (a || []).join(', ');
 
 const blank = () => ({
   brand: '', name: '', fragranticaUrl: '', concentration: '', family: '', seasons: [],
-  top: '', heart: '', base: '', longevity: '', sillage: '', description: '',
+  top: '', heart: '', base: '', general: '', profile: blankProfile(), longevity: '', sillage: '', description: '',
   prices: Object.fromEntries(SIZES.map((s) => [s, ''])),
   inStock: true, published: false, featured: false,
 });
@@ -23,7 +32,7 @@ function fromRecord(r) {
   return {
     brand: r.brand || '', name: r.name || '', fragranticaUrl: r.fragranticaUrl || '',
     concentration: r.concentration || '', family: r.family || '', seasons: r.seasons || [],
-    top: join(r.notes?.top), heart: join(r.notes?.heart), base: join(r.notes?.base),
+    top: join(r.notes?.top), heart: join(r.notes?.heart), base: join(r.notes?.base), general: join(r.notes?.general), profile: profileToForm(r.profile),
     longevity: r.longevity ? String(r.longevity) : '', sillage: r.sillage ? String(r.sillage) : '',
     description: r.description || '',
     prices: Object.fromEntries(SIZES.map((s) => [s, r.prices?.[s] ? String(r.prices[s]) : ''])),
@@ -125,6 +134,68 @@ export default function FragranceForm() {
     setFile(f);
   };
 
+  const drop = (e) => {
+    e.preventDefault();
+    setDrag(false);
+    const f = imageIn(e.dataTransfer);
+    if (f) pick(f);
+    else setImgError('Your browser shared only a link to that image. On the page it came from, right-click the image and choose Copy Image, then paste it here with Command+V or Ctrl+V.');
+  };
+
+  // Paste works anywhere on the form. A missed drop must not open the image and lose the form.
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  useEffect(() => {
+    const onPaste = (e) => {
+      const f = Array.from(e.clipboardData?.files || []).find((x) => x.type.startsWith('image/'));
+      if (!f) return;
+      e.preventDefault();
+      pickRef.current(f);
+    };
+    const guard = (e) => {
+      const typing = e.target instanceof Element && e.target.closest('input, textarea');
+      if (carriesContent(e.dataTransfer) && !(typing && !e.dataTransfer.types.includes('Files'))) e.preventDefault();
+    };
+    window.addEventListener('paste', onPaste);
+    window.addEventListener('dragover', guard);
+    window.addEventListener('drop', guard);
+    return () => {
+      window.removeEventListener('paste', onPaste);
+      window.removeEventListener('dragover', guard);
+      window.removeEventListener('drop', guard);
+    };
+  }, []);
+
+  // Fills what is empty and never replaces typed text, except the profile and seasons, which the card owns.
+  const applyDraft = (d) => {
+    const next = { ...form };
+    const kept = [];
+    for (const [k, label] of [['brand', 'brand'], ['name', 'name']]) {
+      if (!d[k]) continue;
+      if (!form[k].trim()) next[k] = d[k];
+      else if (form[k].trim() !== d[k]) kept.push(label);
+    }
+    const tiers = ['top', 'heart', 'base', 'general'];
+    if (tiers.some((t) => d.notes[t].length)) {
+      if (tiers.some((t) => form[t].trim())) kept.push('notes');
+      else for (const t of tiers) next[t] = join(d.notes[t]);
+    }
+    const p = profileToForm(d.profile);
+    next.profile = {
+      accords: p.accords.length ? p.accords : form.profile.accords,
+      longevity: p.longevity || form.profile.longevity,
+      sillage: p.sillage || form.profile.sillage,
+      day: p.day || form.profile.day,
+      levels: d.profile.seasonLevels ? p.levels : form.profile.levels,
+    };
+    if (d.seasons.length) next.seasons = d.seasons;
+    setForm(next);
+    return kept;
+  };
+
+  const applyDraftRef = useRef(applyDraft);
+  applyDraftRef.current = applyDraft;
+
   const toggleSeason = (s) => set('seasons', form.seasons.includes(s) ? form.seasons.filter((x) => x !== s) : [...form.seasons, s]);
 
   const buildBody = () => {
@@ -137,6 +208,8 @@ export default function FragranceForm() {
       if (!/^\d+$/.test(v) || n < 1 || n > 1000000) errs[`prices.${s}`] = 'Use a whole number from 1 to 1,000,000.';
       else prices[s] = n;
     }
+    const prof = profileFromForm(form.profile);
+    if (prof.error) errs.profile = prof.error;
     if (!form.brand.trim()) errs.brand = 'Enter a brand.';
     if (!form.name.trim()) errs.name = 'Enter a name.';
     if (Object.keys(errs).length) return { errs };
@@ -146,7 +219,8 @@ export default function FragranceForm() {
         fragranticaUrl: form.fragranticaUrl.trim(),
         concentration: form.concentration || null, family: form.family || null,
         seasons: form.seasons,
-        notes: { top: split(form.top), heart: split(form.heart), base: split(form.base) },
+        notes: { top: split(form.top), heart: split(form.heart), base: split(form.base), general: split(form.general) },
+        profile: prof.profile,
         longevity: form.longevity ? Number(form.longevity) : null,
         sillage: form.sillage ? Number(form.sillage) : null,
         description: form.description.trim(),
@@ -250,6 +324,8 @@ export default function FragranceForm() {
         </ul>
       )}
 
+      <CardScanner onDraft={(d) => applyDraftRef.current(d)} imageIn={imageIn} />
+
       <section className="space-y-4" aria-labelledby="s-id">
         <h2 id="s-id" className="font-display text-xl">Identity</h2>
         <Field label="Fragrantica link" error={fe('fragranticaUrl')}
@@ -314,7 +390,7 @@ export default function FragranceForm() {
       <section className="space-y-4" aria-labelledby="s-notes">
         <h2 id="s-notes" className="font-display text-xl">Notes and character</h2>
         <div className="grid gap-4 sm:grid-cols-3">
-          {[['top', 'Top notes'], ['heart', 'Heart notes'], ['base', 'Base notes']].map(([k, l]) => (
+          {[['top', 'Top notes'], ['heart', 'Heart notes'], ['base', 'Base notes'], ['general', 'Notes without a tier']].map(([k, l]) => (
             <Field key={k} label={l} hint="Separate with commas">
               {(p) => <input {...p} value={form[k]} onChange={(e) => set(k, e.target.value)} className={inputCls} placeholder="Bergamot, pink pepper" />}
             </Field>
@@ -337,6 +413,8 @@ export default function FragranceForm() {
         </Field>
       </section>
 
+      <ProfileFields value={form.profile} onChange={(v) => set('profile', v)} error={fe('profile')} />
+
       <section className="space-y-4" aria-labelledby="s-price">
         <h2 id="s-price" className="font-display text-xl">Prices in pesos</h2>
         <p className="text-sm text-slate">Whole numbers. Leave a size blank to hide it.</p>
@@ -355,16 +433,16 @@ export default function FragranceForm() {
       <section className="space-y-3" aria-labelledby="s-img">
         <h2 id="s-img" className="font-display text-xl">Image</h2>
         <div
-          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-          onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
+          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDrag(true); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
+          onDrop={drop}
           className={`flex flex-col items-start gap-4 rounded border border-dashed p-4 sm:flex-row sm:items-center ${drag ? 'border-leaf bg-glass' : 'border-line'}`}
         >
           <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded bg-glass">
             {shownImage ? <img src={shownImage} alt={`Preview of ${form.brand} ${form.name}`.trim()} className="h-full w-full object-cover" /> : <ImagePlus aria-hidden="true" className="text-slate" />}
           </div>
           <div className="min-w-0">
-            <p>Drop an image here, or</p>
+            <p>Drag an image here from a Fragrantica page or your computer, paste a copied image, or</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className={btnSecondary} onClick={() => fileInput.current?.click()}>
                 {shownImage ? 'Choose a different image' : 'Choose an image'}

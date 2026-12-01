@@ -11,7 +11,7 @@ function socialUrl(value, site) {
   } catch { return null }
 }
 
-const CONTACT = [
+export const CONTACT = [
   ['facebook', 'Facebook', (v) => socialUrl(v, 'facebook')],
   ['instagram', 'Instagram', (v) => socialUrl(v, 'instagram')],
   ['phone', 'Phone', (v) => `tel:${v.replace(/[^\d+]/g, '')}`],
@@ -24,7 +24,7 @@ export default function Help() {
   useTitle('Help')
   return (
     <div className="wrap py-12 lg:py-16">
-      <h1 className="text-5xl font-semibold tracking-tight">Help</h1>
+      <h1 className="page-title">Help</h1>
       {!settings.data && (settings.error
         ? <LoadError message={settings.error} onRetry={settings.reload} />
         : <p role="status" className="mt-6">Loading help</p>)}
@@ -36,7 +36,7 @@ export default function Help() {
       )}
       {contacts.length > 0 && (
         <section className="mt-10">
-          <h2 className="text-2xl font-semibold">Contact</h2>
+          <h2 className="text-3xl">Contact</h2>
           <dl className="mt-3 grid gap-1">
             {contacts.map(([id, label, href]) => {
               const url = href(contact[id])
@@ -54,11 +54,11 @@ export default function Help() {
       )}
       {faq.length > 0 && (
         <section className="mt-10 max-w-[68ch]">
-          <h2 className="text-2xl font-semibold">Questions</h2>
+          <h2 className="text-3xl">Questions</h2>
           <dl className="mt-4 grid gap-8">
             {faq.map((x, i) => (
               <div key={i}>
-                <dt className="font-display text-lg font-semibold">{x.q}</dt>
+                <dt className="font-display text-xl">{x.q}</dt>
                 <dd className="mt-1 whitespace-pre-line leading-relaxed">{x.a}</dd>
               </div>
             ))}

@@ -20,7 +20,7 @@
 
 A full bottle of fragrance is an expensive guess. A **decant** is a small amount poured from a full bottle into a glass atomizer, so you can wear a scent for a while before you decide.
 
-**Vessl Decants** is a complete small store for selling them. Customers browse by name, brand, note, family or season, pick 2, 5 or 10 ml and a gold or silver cap, then send an order request for delivery or meetup. The seller runs everything from a private admin side: fragrances, photos, prices, stock and orders.
+**Vessl Decants** is a complete small store for selling them. Customers browse by name, brand, note, family or season, pick 2, 5 or 10 ml (with a choice of four bottle colors at 10 ml), then send an order request for delivery or meetup. The seller runs everything from a private admin side: fragrances, photos, prices, stock and orders.
 
 ## ✨ Features
 
@@ -33,7 +33,7 @@ A full bottle of fragrance is an expensive guess. A **decant** is a small amount
 - Search by name, brand or note
 - Filter by scent family and season
 - Exact peso price for every size
-- Free choice of gold or silver cap
+- Four bottle colors to choose from at 10 ml
 - Cart that survives a reload
 - Order request for delivery or meetup, with a reference number
 

@@ -3,6 +3,7 @@ import { CONCENTRATIONS, FAMILIES, SEASONS, SIZES } from '../shared/constants.js
 import { parseFragranticaUrl } from '../shared/fragrantica.js'
 import { tx } from './db.js'
 import { HttpError, bodyObject, clean, fieldErrors, isPlainObject, parseId } from './http.js'
+import { scanCard } from './scan.js'
 import { MAX_UPLOAD, processImage, removeImageFile, writeImage } from './images.js'
 
 const bool = (n) => n === 1
@@ -16,7 +17,8 @@ export function serialize(row, admin = false) {
     concentration: row.concentration,
     family: row.family,
     seasons: JSON.parse(row.seasons),
-    notes: JSON.parse(row.notes),
+    notes: { top: [], heart: [], base: [], general: [], ...JSON.parse(row.notes) },
+    profile: JSON.parse(row.profile),
     longevity: row.longevity,
     sillage: row.sillage,
     description: row.description,
@@ -83,6 +85,38 @@ function parseRating(v, errs, key, label) {
   return v
 }
 
+const EMPTY_PROFILE = { accords: [], longevity: '', sillage: '', day: null, seasonLevels: null }
+const isPercent = (n) => Number.isInteger(n) && n >= 0 && n <= 100
+
+function parseProfile(v, errs) {
+  if (!isPlainObject(v)) { errs.add('profile', 'The fragrance profile is not valid.'); return EMPTY_PROFILE }
+  const out = { ...EMPTY_PROFILE, accords: [] }
+  if (v.accords !== undefined && (!Array.isArray(v.accords) || v.accords.length > 12)) errs.add('profile', 'Add up to 12 accords.')
+  else for (const a of v.accords ?? []) {
+    const name = isPlainObject(a) ? clean(a.name) : null
+    if (!name || name.length > 40 || !isPercent(a.strength) || a.strength < 1) {
+      errs.add('profile', 'Each accord needs a name of 40 characters or fewer and a strength from 1 to 100.')
+      break
+    }
+    out.accords.push({ name, strength: a.strength })
+  }
+  for (const key of ['longevity', 'sillage']) {
+    const s = clean(v[key] ?? '')
+    if (s === null || s.length > 20) errs.add('profile', 'Longevity and sillage must be 20 characters or fewer.')
+    else out[key] = s
+  }
+  if (v.day !== undefined && v.day !== null) {
+    if (isPercent(v.day)) out.day = v.day
+    else errs.add('profile', 'Day must be a whole number from 0 to 100.')
+  }
+  if (v.seasonLevels !== undefined && v.seasonLevels !== null) {
+    const l = v.seasonLevels
+    if (isPlainObject(l) && SEASONS.every((s) => isPercent(l[s]))) out.seasonLevels = Object.fromEntries(SEASONS.map((s) => [s, l[s]]))
+    else errs.add('profile', 'Give every season a whole number from 0 to 100.')
+  }
+  return out
+}
+
 function parsePrice(v, errs, size) {
   if (v === undefined || v === null || v === '') return null
   const n = typeof v === 'string' && /^\d{1,7}$/.test(v.trim()) ? Number(v) : v
@@ -136,7 +170,9 @@ function parseFragrance(body, current) {
     top: parseStringList(notes.top, errs, 'notes', 'Top notes'),
     heart: parseStringList(notes.heart, errs, 'notes', 'Heart notes'),
     base: parseStringList(notes.base, errs, 'notes', 'Base notes'),
+    general: parseStringList(notes.general, errs, 'notes', 'Other notes'),
   }
+  out.profile = body.profile === undefined ? (current?.profile ?? JSON.stringify(EMPTY_PROFILE)) : JSON.stringify(parseProfile(body.profile, errs))
   out.longevity = parseRating(body.longevity, errs, 'longevity', 'Longevity')
   out.sillage = parseRating(body.sillage, errs, 'sillage', 'Sillage')
 
@@ -207,11 +243,11 @@ export function adminRouter(db, uploadsDir) {
       const info = db
         .prepare(
           `INSERT INTO fragrances (slug, brand, name, concentration, family, seasons, notes, longevity, sillage, description,
-             price_2, price_5, price_10, in_stock, featured, published, fragrantica_url, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             price_2, price_5, price_10, in_stock, featured, published, fragrantica_url, created_at, updated_at, profile)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(uniqueSlug(db, f.brand, f.name), f.brand, f.name, f.concentration, f.family, JSON.stringify(f.seasons), JSON.stringify(f.notes),
-          f.longevity, f.sillage, f.description, f.price_2, f.price_5, f.price_10, f.in_stock, f.featured, 0, f.fragrantica_url, t, t)
+          f.longevity, f.sillage, f.description, f.price_2, f.price_5, f.price_10, f.in_stock, f.featured, 0, f.fragrantica_url, t, t, f.profile)
       return Number(info.lastInsertRowid)
     })
     res.status(201).json({ fragrance: serialize(find(id), true) })
@@ -226,9 +262,9 @@ export function adminRouter(db, uploadsDir) {
       if (f.published) assertPublishable(cur.image, f)
       db.prepare(
         `UPDATE fragrances SET brand=?, name=?, concentration=?, family=?, seasons=?, notes=?, longevity=?, sillage=?, description=?,
-           price_2=?, price_5=?, price_10=?, in_stock=?, featured=?, published=?, fragrantica_url=?, updated_at=? WHERE id=?`,
+           price_2=?, price_5=?, price_10=?, in_stock=?, featured=?, published=?, fragrantica_url=?, updated_at=?, profile=? WHERE id=?`,
       ).run(f.brand, f.name, f.concentration, f.family, JSON.stringify(f.seasons), JSON.stringify(f.notes), f.longevity, f.sillage,
-        f.description, f.price_2, f.price_5, f.price_10, f.in_stock, f.featured, f.published, f.fragrantica_url, now(), id)
+        f.description, f.price_2, f.price_5, f.price_10, f.in_stock, f.featured, f.published, f.fragrantica_url, now(), f.profile, id)
     })
     res.json({ fragrance: serialize(find(id), true) })
   })
@@ -262,6 +298,11 @@ export function adminRouter(db, uploadsDir) {
     db.prepare('DELETE FROM fragrances WHERE id = ?').run(id)
     removeImageFile(uploadsDir, cur.image)
     res.json({ ok: true })
+  })
+
+  // Reads a card into a draft for the owner to review. Nothing is stored.
+  router.post('/scan', express.raw({ type: () => true, limit: MAX_UPLOAD }), async (req, res) => {
+    res.json(await scanCard(req.body))
   })
 
   router.put('/fragrances/:id/image', express.raw({ type: () => true, limit: MAX_UPLOAD }), async (req, res) => {

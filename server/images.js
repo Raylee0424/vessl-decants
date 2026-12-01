@@ -9,8 +9,8 @@ const MAX_PIXELS = 40_000_000
 const FILE_RE = /^[a-f0-9]{32}\.webp$/
 const BAD_TYPE = 'Upload a JPEG, PNG, WebP or AVIF image.'
 
-// Decodes with sharp and re-encodes to WebP, so nothing the client sent is stored as is.
-export async function processImage(buf) {
+// Throws unless the bytes are one of the image types the admin may send.
+export async function decodable(buf) {
   if (!Buffer.isBuffer(buf) || buf.length === 0) throw new HttpError(400, 'Choose an image to upload.')
   let meta
   try {
@@ -21,6 +21,11 @@ export async function processImage(buf) {
   const ok =
     meta.format === 'jpeg' || meta.format === 'png' || meta.format === 'webp' || (meta.format === 'heif' && meta.compression === 'av1')
   if (!ok) throw new HttpError(415, BAD_TYPE)
+}
+
+// Decodes with sharp and re-encodes to WebP, so nothing the client sent is stored as is.
+export async function processImage(buf) {
+  await decodable(buf)
   try {
     return await sharp(buf, { limitInputPixels: MAX_PIXELS, failOn: 'error' })
       .rotate()

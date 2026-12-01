@@ -1,8 +1,9 @@
-import { CAPS, MAX_QTY, SIZES } from '../../shared/constants.js'
+import { BOTTLE_COLORS, COLOR_SIZE, MAX_QTY, SIZES } from '../../shared/constants.js'
 
 export const CART_KEY = 'vessl-cart'
 
-export const lineKey = (l) => `${l.id}-${l.size}-${l.cap}`
+// Only the 10 ml bottle comes in colors, so smaller sizes have no color in their key.
+export const lineKey = (l) => (l.size === COLOR_SIZE ? `${l.id}-${l.size}-${l.cap}` : `${l.id}-${l.size}`)
 
 // Anything that is not a valid line is dropped, so corrupt storage never breaks the page.
 export function parseCart(text) {
@@ -11,11 +12,12 @@ export function parseCart(text) {
   if (!Array.isArray(raw)) return []
   const lines = new Map()
   for (const l of raw) {
-    if (!l || !Number.isSafeInteger(l.id) || l.id < 1 || !SIZES.includes(l.size) || !CAPS.includes(l.cap)) continue
+    if (!l || !Number.isSafeInteger(l.id) || l.id < 1 || !SIZES.includes(l.size)) continue
+    if (l.size === COLOR_SIZE && !BOTTLE_COLORS.includes(l.cap)) continue
     if (!Number.isInteger(l.qty) || l.qty < 1) continue
     const key = lineKey(l)
     const qty = Math.min(MAX_QTY, l.qty + (lines.get(key)?.qty || 0))
-    lines.set(key, { id: l.id, size: l.size, cap: l.cap, qty })
+    lines.set(key, { id: l.id, size: l.size, cap: l.size === COLOR_SIZE ? l.cap : null, qty })
   }
   return [...lines.values()]
 }

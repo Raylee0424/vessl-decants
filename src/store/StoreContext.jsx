@@ -5,7 +5,6 @@ import { CART_KEY, lineKey, parseCart, priceLine, readCart, writeCart } from './
 
 const Store = createContext(null)
 export const useStore = () => useContext(Store)
-export const NO_FILTERS = { query: '', family: '', season: '' }
 
 function useResource(path) {
   const [state, setState] = useState({ data: null, error: '', loading: true })
@@ -32,7 +31,7 @@ export function StoreProvider({ children }) {
   const settings = useResource('/settings')
   const [lines, setLines] = useState(readCart)
   const [cartOpen, setCartOpen] = useState(false)
-  const [filters, setFilters] = useState(NO_FILTERS)
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     const sync = (e) => { if (e.key === CART_KEY || e.key === null) setLines(parseCart(e.newValue ?? '[]')) }
@@ -72,7 +71,7 @@ export function StoreProvider({ children }) {
   const hasHelp = faq.length > 0 || Object.values(contact).some(Boolean)
 
   return (
-    <Store.Provider value={{ catalog, settings, fragrances, cart, cartOpen, setCartOpen, filters, setFilters, contact, faq, hasHelp }}>
+    <Store.Provider value={{ catalog, settings, fragrances, cart, cartOpen, setCartOpen, query, setQuery, contact, faq, hasHelp }}>
       {children}
     </Store.Provider>
   )

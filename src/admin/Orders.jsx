@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ORDER_STATUSES } from '../../shared/constants.js';
-import { php } from '../lib/format.js';
+import { php, sizeLabel } from '../lib/format.js';
 import { useAdmin } from './ctx.jsx';
 import { ErrorBox, Loading, btnSecondary, inputCls } from './ui.jsx';
 
@@ -103,7 +103,7 @@ export default function Orders() {
               <ul className="mt-4 divide-y divide-line border-y border-line text-sm">
                 {o.items.map((it, i) => (
                   <li key={i} className="flex flex-wrap justify-between gap-x-4 py-2">
-                    <span className="min-w-0 break-words">{it.qty} x {it.brand} {it.name}, {it.size} ml, {it.cap} cap</span>
+                    <span className="min-w-0 break-words">{it.qty} x {it.brand} {it.name}, {sizeLabel(it.size, it.cap)}</span>
                     <span>{php(it.price * it.qty)}</span>
                   </li>
                 ))}

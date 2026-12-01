@@ -44,8 +44,8 @@ export default function CartDialog() {
       onClose={() => { setCartOpen(false); opener.current?.isConnected && opener.current.focus() }}
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
     >
-      <div className="flex items-center justify-between bg-stone px-5 py-3">
-        <h2 id="cart-title" ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">Cart</h2>
+      <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4">
+        <h2 id="cart-title" ref={heading} tabIndex={-1} className="text-3xl outline-none">Cart</h2>
         <button type="button" className="icon-btn" onClick={() => ref.current.close()} aria-label="Close cart"><X {...ICON} /></button>
       </div>
 
@@ -63,7 +63,7 @@ export default function CartDialog() {
           <ul className="flex-1 divide-y divide-line overflow-y-auto px-5">
             {cart.priced.map((line) => <CartLine key={line.key} line={line} cart={cart} />)}
           </ul>
-          <div className="border-t border-line px-5 py-5">
+          <div className="border-t border-line bg-white px-5 py-5">
             {catalog.error && (
               <div role="alert" className="mb-4 text-sm text-danger">
                 <p>Prices could not be refreshed. {catalog.error}</p>
@@ -72,7 +72,7 @@ export default function CartDialog() {
             )}
             <p className="flex items-baseline justify-between gap-4">
               <span>Total before shipping</span>
-              <span className="font-display text-2xl font-semibold tabular-nums">{php(cart.total)}</span>
+              <span className="text-2xl font-semibold tabular-nums">{php(cart.total)}</span>
             </p>
             <button type="button" className="btn mt-4 w-full" disabled={cart.blocked} onClick={() => go('/checkout')}>Check out</button>
             {cart.blocked && <p role="alert" className="mt-3 text-sm text-danger">Remove the unavailable items before checking out.</p>}

@@ -66,6 +66,34 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE fragrances ADD COLUMN profile TEXT NOT NULL DEFAULT '{"accords":[],"longevity":"","sillage":"","day":null,"seasonLevels":null}';
+  `,
+  // v3: bottle color only for 10 ml, so cap becomes nullable and allows four colors. Old rows keep their value.
+  // order_items is a leaf table (nothing references it), so drop and rename is safe with foreign keys on.
+  `
+  CREATE TABLE order_items_v3 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    fragrance_id INTEGER REFERENCES fragrances (id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    brand TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK (size IN (2, 5, 10)),
+    cap TEXT CHECK (cap IS NULL OR cap IN ('silver', 'gold', 'black', 'midnight')),
+    qty INTEGER NOT NULL CHECK (qty BETWEEN 1 AND 10),
+    price INTEGER NOT NULL CHECK (price BETWEEN 1 AND 1000000)
+  );
+  INSERT INTO order_items_v3 (id, order_id, fragrance_id, name, brand, size, cap, qty, price)
+    SELECT id, order_id, fragrance_id, name, brand, size, cap, qty, price FROM order_items ORDER BY id;
+  -- Keep the id counter, even past deleted rows. sqlite_sequence has no unique key, so replace by hand.
+  CREATE TEMP TABLE keep_seq AS SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'order_items'), 0) AS seq;
+  DELETE FROM sqlite_sequence WHERE name = 'order_items_v3';
+  INSERT INTO sqlite_sequence (name, seq) SELECT 'order_items_v3', seq FROM keep_seq WHERE seq > 0;
+  DROP TABLE keep_seq;
+  DROP TABLE order_items;
+  ALTER TABLE order_items_v3 RENAME TO order_items;
+  CREATE INDEX order_items_order ON order_items (order_id);
+  `,
 ]
 
 export function openDb(dataDir) {
@@ -78,6 +106,7 @@ export function openDb(dataDir) {
     try {
       db.exec(MIGRATIONS[v])
       db.exec(`PRAGMA user_version = ${v + 1}`)
+      if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error(`Migration ${v + 1} broke foreign keys.`)
       db.exec('COMMIT')
     } catch (err) {
       db.exec('ROLLBACK')

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import express from 'express'
-import { CAPS, MAX_QTY, ORDER_STATUSES, SIZES } from '../shared/constants.js'
+import { BOTTLE_COLORS, COLOR_SIZE, MAX_QTY, ORDER_STATUSES, SIZES } from '../shared/constants.js'
 import { tx } from './db.js'
 import { HttpError, bodyObject, clean, fieldErrors, isPlainObject, parseId } from './http.js'
 
@@ -53,19 +53,21 @@ function parseOrder(body) {
     errs.add('items', 'Add between 1 and 30 items.')
   } else {
     for (const it of body.items) {
+      const colorOk = isPlainObject(it) && (it.size === COLOR_SIZE ? BOTTLE_COLORS.includes(it.cap) : (it.cap === undefined || it.cap === null))
       if (!isPlainObject(it) || !Number.isInteger(it.fragranceId) || it.fragranceId < 1 || !SIZES.includes(it.size) ||
-          !CAPS.includes(it.cap) || !Number.isInteger(it.qty) || it.qty < 1 || it.qty > MAX_QTY) {
-        errs.add('items', `Each item needs a fragrance, a size of ${SIZES.join(', ')} ml, a gold or silver cap, and a quantity from 1 to ${MAX_QTY}.`)
+          !colorOk || !Number.isInteger(it.qty) || it.qty < 1 || it.qty > MAX_QTY) {
+        errs.add('items', `Each item needs a fragrance, a size of ${SIZES.join(', ')} ml, a quantity from 1 to ${MAX_QTY}, and a bottle color (${BOTTLE_COLORS.join(', ')}) only for ${COLOR_SIZE} ml.`)
         break
       }
-      const k = `${it.fragranceId}:${it.size}:${it.cap}`
+      const cap = it.size === COLOR_SIZE ? it.cap : null
+      const k = `${it.fragranceId}:${it.size}:${cap ?? ''}`
       const qty = (lines.get(k)?.qty ?? 0) + it.qty
       if (qty > MAX_QTY) { errs.add('items', `You can order at most ${MAX_QTY} of one item.`); break }
-      lines.set(k, { fragranceId: it.fragranceId, size: it.size, cap: it.cap, qty })
+      lines.set(k, { fragranceId: it.fragranceId, size: it.size, cap, qty })
     }
   }
   errs.check()
-  out.items = [...lines.values()].sort((a, b) => a.fragranceId - b.fragranceId || a.size - b.size || a.cap.localeCompare(b.cap))
+  out.items = [...lines.values()].sort((a, b) => a.fragranceId - b.fragranceId || a.size - b.size || (a.cap ?? '').localeCompare(b.cap ?? ''))
   return out
 }
 
@@ -139,7 +141,7 @@ function serializeOrder(row, items) {
     note: row.note,
     total: row.total,
     createdAt: row.created_at,
-    items: items.map((i) => ({ name: i.name, brand: i.brand, size: i.size, cap: i.cap, qty: i.qty, price: i.price })),
+    items: items.map((i) => ({ name: i.name, brand: i.brand, size: i.size, cap: i.cap ?? null, qty: i.qty, price: i.price })),
   }
 }
 

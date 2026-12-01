@@ -59,11 +59,11 @@ function Done({ order }) {
   useTitle('Order request sent')
   useEffect(() => { attempt.order = null; window.scrollTo(0, 0); heading.current.focus({ preventScroll: true }) }, [])
   return (
-    <div className="wrap py-12 lg:py-16">
-      <h1 ref={heading} tabIndex={-1} className="text-5xl font-semibold tracking-tight">Order request sent</h1>
+    <div className="wrap py-16 lg:py-24">
+      <h1 ref={heading} tabIndex={-1} className="page-title">Order request sent</h1>
       <dl className="mt-8 grid max-w-md gap-4">
-        <div><dt className="text-slate">Reference</dt><dd className="font-display text-3xl font-semibold">{order.reference}</dd></div>
-        <div><dt className="text-slate">Total before shipping</dt><dd className="font-display text-3xl font-semibold tabular-nums">{php(order.total)}</dd></div>
+        <div><dt className="text-slate">Reference</dt><dd className="font-display text-3xl">{order.reference}</dd></div>
+        <div><dt className="text-slate">Total before shipping</dt><dd className="text-3xl font-semibold tabular-nums">{php(order.total)}</dd></div>
       </dl>
       <p className="mt-8 max-w-prose text-lg">The seller will contact you to confirm payment and shipping. Keep your reference until then.</p>
       <Link to="/#catalog" className="btn mt-8">Browse decants</Link>
@@ -170,8 +170,8 @@ function OrderForm({ onDone }) {
   }
 
   return (
-    <div className="wrap py-10 lg:py-14">
-      <h1 className="text-5xl font-semibold tracking-tight">Check out</h1>
+    <div className="wrap py-12 lg:py-16">
+      <h1 className="page-title">Check out</h1>
       {cart.lines.length === 0 ? (
         <>
           <p className="mt-6 text-lg">Your cart is empty.</p>
@@ -180,7 +180,7 @@ function OrderForm({ onDone }) {
       ) : !catalog.data ? (
         catalog.error ? <LoadError message={catalog.error} onRetry={reload} /> : <p role="status" className="mt-6">Loading your order</p>
       ) : (
-        <div className="mt-4 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-20">
+        <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:gap-20">
           <form ref={formRef} onSubmit={submit} noValidate className="order-2 lg:order-1">
             <p className="max-w-prose text-lg">This sends an order request. You do not pay here. The seller will contact you to confirm payment and shipping.</p>
             <div className="mt-8 grid max-w-xl gap-6">
@@ -219,14 +219,14 @@ function OrderForm({ onDone }) {
             </div>
           </form>
 
-          <section aria-labelledby="summary" className="order-1 lg:order-2">
-            <h2 id="summary" className="text-2xl font-semibold">Your order</h2>
+          <section aria-labelledby="summary" className="order-1 self-start bg-white p-5 sm:p-7 lg:sticky lg:top-24 lg:order-2">
+            <h2 id="summary" className="text-2xl">Your order</h2>
             <fieldset disabled={sending} className="min-w-0">
               <ul className="mt-2 divide-y divide-line">{lines.map((l) => <CartLine key={l.key} line={l} cart={cart} />)}</ul>
             </fieldset>
             <p className="flex items-baseline justify-between gap-4 border-t border-line pt-5">
               <span>Total before shipping</span>
-              <span className="font-display text-2xl font-semibold tabular-nums">{php(total)}</span>
+              <span className="text-2xl font-semibold tabular-nums">{php(total)}</span>
             </p>
           </section>
         </div>

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { hashPassword, setPassword, verifyPassword } from '../server/auth.js'
+import { BOTTLE_COLORS } from '../shared/constants.js'
 import { PASSWORD, loggedIn, makeFragrance, orderBody, png, start, uuid } from './helpers.js'
 
 describe('routing, headers and errors', () => {
@@ -288,7 +289,7 @@ describe('rate limits and proxy headers', () => {
     const t = await loggedIn({ limits: { ordersMax: 2, loginMax: 50 } })
     try {
       const f = await makeFragrance(t)
-      const items = [{ fragranceId: f.id, size: 2, cap: 'gold', qty: 1 }]
+      const items = [{ fragranceId: f.id, size: 2, cap: null, qty: 1 }]
       assert.equal((await t.req('POST', '/api/orders', { json: orderBody(items), headers: { 'x-forwarded-for': '5.5.5.1' } })).status, 201)
       assert.equal((await t.req('POST', '/api/orders', { json: orderBody(items), headers: { 'x-forwarded-for': '5.5.5.2' } })).status, 201)
       const r = await t.req('POST', '/api/orders', { json: orderBody(items), headers: { 'x-forwarded-for': '5.5.5.3' } })
@@ -536,11 +537,11 @@ describe('orders', () => {
     g = await makeFragrance(t, { brand: 'Creed', name: 'Aventus', prices: { 2: 500, 5: 1100, 10: 2000 } })
   })
   after(() => t.close())
-  const line = (fr, size = 2, cap = 'gold', qty = 1) => ({ fragranceId: fr.id, size, cap, qty })
+  const line = (fr, size = 2, cap = null, qty = 1) => ({ fragranceId: fr.id, size, cap, qty })
   const order = (items, over) => t.req('POST', '/api/orders', { json: orderBody(items, over), cookie: '' })
 
   test('server prices the order and never echoes personal details', async () => {
-    const body = orderBody([line(f, 2, 'gold', 2), line(g, 10, 'silver', 1)], { email: 'ana@example.com', note: 'Thanks' })
+    const body = orderBody([line(f, 2, null, 2), line(g, 10, 'midnight', 1)], { email: 'ana@example.com', note: 'Thanks' })
     // Client-supplied prices and totals are ignored.
     body.items[0].price = 1
     body.total = 1
@@ -557,8 +558,8 @@ describe('orders', () => {
     assert.equal(o.method, 'meetup')
     assert.equal(o.meetupPlace, 'Ayala MRT')
     assert.deepEqual(o.items, [
-      { name: 'Sauvage', brand: 'Dior', size: 2, cap: 'gold', qty: 2, price: 300 },
-      { name: 'Aventus', brand: 'Creed', size: 10, cap: 'silver', qty: 1, price: 2000 },
+      { name: 'Sauvage', brand: 'Dior', size: 2, cap: null, qty: 2, price: 300 },
+      { name: 'Aventus', brand: 'Creed', size: 10, cap: 'midnight', qty: 1, price: 2000 },
     ])
   })
 
@@ -580,9 +581,13 @@ describe('orders', () => {
       [{ key: 'nope' }, 'key'], [{ name: '' }, 'name'], [{ name: 'n'.repeat(101) }, 'name'], [{ mobile: 'abc' }, 'mobile'],
       [{ mobile: '123' }, 'mobile'], [{ email: 'not-an-email' }, 'email'], [{ email: 'a'.repeat(120) + '@b.co' }, 'email'],
       [{ meetupPlace: 'p'.repeat(201) }, 'meetupPlace'], [{ note: 'n'.repeat(501) }, 'note'], [{ items: [] }, 'items'],
-      [{ items: [line(f, 3)] }, 'items'], [{ items: [line(f, 2, 'bronze')] }, 'items'], [{ items: [line(f, 2, 'gold', 11)] }, 'items'],
-      [{ items: [line(f, 2, 'gold', 0)] }, 'items'], [{ items: [line(f, 2, 'gold', 1.5)] }, 'items'],
-      [{ items: [{ ...line(f), fragranceId: '1' }] }, 'items'], [{ items: [line(f, 2, 'gold', 6), line(f, 2, 'gold', 6)] }, 'items'],
+      [{ items: [line(f, 3)] }, 'items'], [{ items: [line(g, 10, 'bronze')] }, 'items'], [{ items: [line(f, 2, null, 11)] }, 'items'],
+      [{ items: [line(f, 2, null, 0)] }, 'items'], [{ items: [line(f, 2, null, 1.5)] }, 'items'],
+      [{ items: [{ ...line(f), fragranceId: '1' }] }, 'items'], [{ items: [line(f, 2, null, 6), line(f, 2, null, 6)] }, 'items'],
+      // Color rule: required for 10 ml, refused for 2 and 5 ml.
+      [{ items: [line(g, 10, null)] }, 'items'], [{ items: [{ fragranceId: g.id, size: 10, qty: 1 }] }, 'items'], [{ items: [line(g, 10, 'blue')] }, 'items'],
+      [{ items: [line(f, 2, 'gold')] }, 'items'], [{ items: [line(f, 5, 'silver')] }, 'items'], [{ items: [line(f, 5, 'black')] }, 'items'],
+      [{ items: [line(f, 2, '')] }, 'items'],
       [{ items: 'x' }, 'items'], [{ items: Array(31).fill(line(f)) }, 'items'],
     ]
     for (const [over, field] of bad) {
@@ -595,9 +600,26 @@ describe('orders', () => {
   })
 
   test('duplicate lines merge', async () => {
-    const r = await order([line(f, 2, 'gold', 1), line(f, 2, 'gold', 2)])
+    const r = await order([line(f, 2, null, 1), line(f, 2, null, 2), { fragranceId: f.id, size: 2, qty: 1 }])
     assert.equal(r.status, 201)
-    assert.equal(r.data.total, 900)
+    assert.equal(r.data.total, 1200)
+    const merged = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === r.data.reference)
+    assert.deepEqual(merged.items.map((i) => [i.size, i.cap, i.qty]), [[2, null, 4]])
+    // Different colors of 10 ml stay separate lines, the same color merges.
+    const c = await order([line(g, 10, 'gold', 1), line(g, 10, 'black', 1), line(g, 10, 'gold', 2), line(g, 10, 'silver', 1)])
+    assert.equal(c.status, 201)
+    const co = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === c.data.reference)
+    assert.deepEqual(co.items.map((i) => [i.cap, i.qty]), [['black', 1], ['gold', 3], ['silver', 1]])
+    assert.equal((await order([line(g, 10, 'gold', 6), line(g, 10, 'gold', 5)])).status, 400)
+  })
+
+  test('every bottle color is accepted for 10 ml and stored', async () => {
+    for (const color of BOTTLE_COLORS) {
+      const r = await order([line(g, 10, color)])
+      assert.equal(r.status, 201, color)
+      const o = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === r.data.reference)
+      assert.equal(o.items[0].cap, color)
+    }
   })
 
   test('sold-out, unpublished, unpriced and missing lines are refused with the line list', async () => {
@@ -613,13 +635,13 @@ describe('orders', () => {
     assert.equal(typeof r.data.error, 'string')
     r = await order([line(draft)])
     assert.equal(r.status, 409)
-    r = await order([line(f, 10)])
+    r = await order([line(f, 10, 'gold')])
     assert.equal(r.status, 409)
     assert.deepEqual(r.data.unavailable, [{ fragranceId: f.id, size: 10 }])
-    r = await order([{ fragranceId: 999999, size: 2, cap: 'gold', qty: 1 }])
+    r = await order([{ fragranceId: 999999, size: 2, cap: null, qty: 1 }])
     assert.equal(r.status, 409)
     // One bad line rejects the whole order, and lists every bad line.
-    r = await order([line(g), line(sold, 5), line(f, 10)])
+    r = await order([line(g), line(sold, 5), line(f, 10, 'gold')])
     assert.equal(r.status, 409)
     assert.equal(r.data.unavailable.length, 2)
     assert.equal((await t.req('GET', '/api/admin/orders')).data.orders.length, before, 'nothing was written')
@@ -635,16 +657,18 @@ describe('orders', () => {
   })
 
   test('idempotency key: same payload returns the same order, different payload conflicts', async () => {
-    const body = orderBody([line(f, 5, 'silver', 1)])
+    const body = orderBody([line(g, 10, 'silver', 1)])
     const first = await t.req('POST', '/api/orders', { json: body, cookie: '' })
     assert.equal(first.status, 201)
     const again = await t.req('POST', '/api/orders', { json: { ...body, key: body.key.toUpperCase() }, cookie: '' })
     assert.equal(again.status, 200)
     assert.deepEqual(again.data, first.data)
-    const different = await t.req('POST', '/api/orders', { json: { ...body, items: [line(f, 5, 'silver', 2)] }, cookie: '' })
+    const different = await t.req('POST', '/api/orders', { json: { ...body, items: [line(g, 10, 'silver', 2)] }, cookie: '' })
     assert.equal(different.status, 409)
     assert.equal(typeof different.data.error, 'string')
     assert.ok(!different.data.unavailable)
+    const otherColor = await t.req('POST', '/api/orders', { json: { ...body, items: [line(g, 10, 'gold', 1)] }, cookie: '' })
+    assert.equal(otherColor.status, 409)
     const otherName = await t.req('POST', '/api/orders', { json: { ...body, name: 'Someone Else' }, cookie: '' })
     assert.equal(otherName.status, 409)
     const mine = (await t.req('GET', '/api/admin/orders')).data.orders.filter((o) => o.reference === first.data.reference)
@@ -659,7 +683,7 @@ describe('orders', () => {
   })
 
   test('parallel duplicate submissions create one order', async () => {
-    const body = orderBody([line(g, 2, 'gold', 1)])
+    const body = orderBody([line(g, 2, null, 1)])
     const rs = await Promise.all(Array.from({ length: 8 }, () => t.req('POST', '/api/orders', { json: body, cookie: '' })))
     assert.ok(rs.every((r) => r.status === 200 || r.status === 201))
     assert.equal(rs.filter((r) => r.status === 201).length, 1)
@@ -701,10 +725,10 @@ describe('orders', () => {
 
   test('deleting a fragrance keeps past order snapshots', async () => {
     const z = await makeFragrance(t, { brand: 'Gone', name: 'Later', prices: { 2: 123 } })
-    const r = await order([line(z, 2, 'silver', 3)])
+    const r = await order([line(z, 2, null, 3)])
     assert.equal((await t.req('DELETE', `/api/admin/fragrances/${z.id}`)).status, 200)
     const o = (await t.req('GET', '/api/admin/orders')).data.orders.find((x) => x.reference === r.data.reference)
-    assert.deepEqual(o.items, [{ name: 'Later', brand: 'Gone', size: 2, cap: 'silver', qty: 3, price: 123 }])
+    assert.deepEqual(o.items, [{ name: 'Later', brand: 'Gone', size: 2, cap: null, qty: 3, price: 123 }])
     assert.equal(o.total, 369)
     assert.equal((await order([line(z)])).status, 409)
   })
@@ -716,6 +740,10 @@ describe('database constraints', () => {
     try {
       assert.equal(t.db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1)
       assert.throws(() => t.db.prepare(`INSERT INTO order_items (order_id, name, brand, size, cap, qty, price) VALUES (999, 'a', 'b', 2, 'gold', 1, 10)`).run(), /FOREIGN KEY/)
+      const oid = Number(t.db.prepare(`INSERT INTO orders (reference, idem_key, payload_hash, name, mobile, method, total, created_at) VALUES ('R', 'k', 'h', 'n', '1234567', 'meetup', 1, 'x')`).run().lastInsertRowid)
+      const ins = (cap) => t.db.prepare(`INSERT INTO order_items (order_id, name, brand, size, cap, qty, price) VALUES (?, 'a', 'b', 10, ?, 1, 10)`).run(oid, cap)
+      for (const ok of [null, 'silver', 'gold', 'black', 'midnight']) ins(ok)
+      assert.throws(() => ins('bronze'), /CHECK/)
       const f = await loggedIn()
       await f.close()
       assert.throws(() => t.db.prepare(`INSERT INTO fragrances (slug, brand, name, description, created_at, updated_at) VALUES ('s', 'b', 'n', ?, 'x', 'x')`).run('d'.repeat(2001)), /CHECK/)

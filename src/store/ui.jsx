@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { MAX_QTY } from '../../shared/constants.js'
-import { php } from '../lib/format.js'
+import { php, sizeLabel } from '../lib/format.js'
 
 export const ICON = { size: 20, strokeWidth: 1.75, 'aria-hidden': true }
 
@@ -20,30 +20,33 @@ export function LoadError({ message, onRetry }) {
 
 export function Photo({ fragrance, className = '', alt = '', lazy = false }) {
   return (
-    <div className={`overflow-hidden bg-white ${className}`}>
-      {fragrance?.image && (
-        <img src={fragrance.image} alt={alt} loading={lazy ? 'lazy' : undefined} className="h-full w-full object-contain" />
-      )}
+    <div className={`photo ${className}`}>
+      {fragrance?.image && <img src={fragrance.image} alt={alt} loading={lazy ? 'lazy' : undefined} />}
     </div>
   )
+}
+
+// One matched bottle photo. Every file shares the same frame, scale and baseline.
+export function Bottle({ color, alt = '', ...props }) {
+  return <img src={`/bottles/${color}.webp`} width="280" height="900" alt={alt} draggable="false" {...props} />
 }
 
 export function CartLine({ line, cart }) {
   const { key, fragrance: f, size, cap, qty, price, problem } = line
   const name = f ? `${f.brand} ${f.name}` : 'Unlisted fragrance'
-  const label = `${name}, ${size} ml, ${cap} cap`
+  const label = `${name}, ${sizeLabel(size, cap)}`
   return (
     <li className="flex gap-4 py-5">
       <Photo fragrance={f} className="h-24 w-20 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h3 className="text-lg font-semibold leading-tight">{f ? f.name : 'Unlisted fragrance'}</h3>
+            <h3 className="text-xl leading-tight">{f ? f.name : 'Unlisted fragrance'}</h3>
             {f && <p className="text-sm text-slate">{f.brand}</p>}
           </div>
-          {!problem && <p className="font-display text-lg font-semibold tabular-nums">{php(price * qty)}</p>}
+          {!problem && <p className="text-lg font-semibold tabular-nums">{php(price * qty)}</p>}
         </div>
-        <p className="mt-1 text-sm text-slate">{size} ml, {cap} cap</p>
+        <p className="mt-1 text-sm text-slate">{sizeLabel(size, cap)}</p>
         {problem && <p className="mt-2 text-sm font-semibold text-danger">{problem}. Remove it to continue.</p>}
         <div className="mt-2 flex items-center justify-between">
           {problem ? (
